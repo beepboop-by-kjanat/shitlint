@@ -294,3 +294,34 @@ fn cli_accepts_non_utf8_paths_and_skips_discovered_links_and_sockets() {
     assert!(run(".".as_ref()).status.success());
     assert_eq!(run("socket".as_ref()).status.code(), Some(2));
 }
+
+#[test]
+fn malformed_ignore_reports_errors_and_preserves_file_diagnostics() {
+    let root = tempdir_in(".").unwrap();
+    let dir = root.path();
+    fs::write(dir.join(".ignore"), "bad{a,b\n").unwrap();
+    for (text, expected) in [
+        ("ok\n", ""),
+        (
+            "x",
+            "./file:1:2: missing-final-newline: Add a final newline.\n",
+        ),
+    ] {
+        fs::write(dir.join("file"), text).unwrap();
+        let output = Command::new(BIN)
+            .current_dir(dir)
+            .args(["check", "."])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            error.contains(".ignore") && error.contains("bad{a,b"),
+            "{error}"
+        );
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap().replace('\\', "/"),
+            expected
+        );
+    }
+}

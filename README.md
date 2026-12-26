@@ -6,7 +6,8 @@ and MCP tools run the same checks.
 
 ## Install
 
-Run this in the repository with a Rust toolchain that supports the 2024 edition.
+The repository selects nightly Rust in [rust-toolchain.toml](rust-toolchain.toml).
+Run this from the repository root.
 
 ```sh
 cargo install --locked --path .
@@ -30,6 +31,9 @@ Line and column numbers start at 1. Columns count Unicode scalar values.
 Directory scans respect `.gitignore` and `.ignore` and skip hidden files,
 symbolic links and binary data. Explicit file paths and stdin require UTF-8
 text without NUL bytes.
+
+If an ignore pattern is invalid, Shitlint reports it on standard error,
+continues checking files and exits with code 2.
 
 | Exit code | Meaning                                          |
 | --------- | ------------------------------------------------ |
@@ -57,7 +61,8 @@ directory.
 
 Both tools return a `diagnostics` array. Each finding includes the rule,
 message, line and column, plus byte offsets `start` and `end`. The line and
-column match the CLI. Byte offsets start at zero. The range includes `start` and excludes `end`.
+column match the CLI. Byte offsets start at zero. The range includes `start` and
+excludes `end`.
 
 ## Add a check
 

@@ -31,6 +31,9 @@ pub fn visit_files(root: &Path, mut visit: impl FnMut(Result<(&Path, String), St
                 continue;
             }
         };
+        if let Some(error) = entry.error() {
+            visit(Err(error.to_string()));
+        }
         let path = entry.path();
         let discovered = entry.depth() > 0;
         if entry.file_type().is_some_and(|kind| kind.is_dir()) {
