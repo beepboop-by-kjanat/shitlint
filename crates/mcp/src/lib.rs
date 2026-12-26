@@ -1,14 +1,24 @@
-use crate::input::read_text;
-use cap_std::{ambient_authority, fs::Dir};
-use rmcp::{
-    ServerHandler, ServiceExt,
-    handler::server::wrapper::{Json, Parameters},
-    model::{Implementation, ServerCapabilities, ServerConfig},
-    tool, tool_handler, tool_router,
-};
+use cap_std::ambient_authority;
+use cap_std::fs::Dir;
+use rmcp::ServerHandler;
+use rmcp::ServiceExt;
+use rmcp::handler::server::wrapper::Json;
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::model::Implementation;
+use rmcp::model::ServerCapabilities;
+use rmcp::model::ServerConfig;
+use rmcp::tool;
+use rmcp::tool_handler;
+use rmcp::tool_router;
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use std::path::{Component, Path};
+use serde::Deserialize;
+use serde::Serialize;
+use shitlint_engine::Document;
+use shitlint_engine::Engine;
+use shitlint_engine::Source;
+use shitlint_files::read_text;
+use std::path::Component;
+use std::path::Path;
 
 #[derive(Deserialize, JsonSchema)]
 struct TextInput {
@@ -35,9 +45,10 @@ struct Finding {
     column: usize,
 }
 
-fn report(text: &str) -> Json<Report> {
+fn report(engine: &Engine, source: Source, text: &str) -> Json<Report> {
     Json(Report {
-        diagnostics: shitlint_engine::lint(text)
+        diagnostics: engine
+            .lint(&Document::new(source, text))
             .into_iter()
             .map(|d| Finding {
                 rule: d.rule,
@@ -52,6 +63,7 @@ fn report(text: &str) -> Json<Report> {
 }
 
 struct Linter {
+    engine: Engine,
     root: Dir,
 }
 
@@ -61,7 +73,7 @@ impl Linter {
         description = "Lint UTF-8 text. Byte offsets start at zero and exclude the end. Lines and Unicode columns start at one."
     )]
     fn lint_text(&self, Parameters(input): Parameters<TextInput>) -> Json<Report> {
-        report(&input.text)
+        report(&self.engine, Source::Anonymous, &input.text)
     }
 
     #[tool(
@@ -88,22 +100,22 @@ impl Linter {
             .open(path)
             .and_then(read_text)
             .map_err(|e| e.to_string())?;
-        Ok(report(&text))
+        Ok(report(&self.engine, Source::Path(path), &text))
     }
 }
 
 #[tool_handler]
 impl ServerHandler for Linter {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_server_info(
-            Implementation::new(env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION")),
-        )
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new("shitlint", env!("CARGO_PKG_VERSION")))
     }
 }
 
 #[tokio::main(flavor = "current_thread")]
-pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
+pub async fn serve(engine: Engine) -> Result<(), Box<dyn std::error::Error>> {
     Linter {
+        engine,
         root: Dir::open_ambient_dir(".", ambient_authority())?,
     }
     .serve(rmcp::transport::stdio())

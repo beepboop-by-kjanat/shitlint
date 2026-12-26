@@ -1,9 +1,10 @@
 use ignore::WalkBuilder;
-use std::{
-    fs::File,
-    io::{self, BufRead, BufReader, Read},
-    path::Path,
-};
+use std::fs::File;
+use std::io::BufRead;
+use std::io::BufReader;
+use std::io::Read;
+use std::io::{self};
+use std::path::Path;
 
 pub fn read_text(source: impl Read) -> io::Result<String> {
     let mut bytes = Vec::new();

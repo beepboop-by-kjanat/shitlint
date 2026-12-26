@@ -14,116 +14,110 @@ pub struct Diagnostic {
     pub message: String,
     pub range: Range<Position>,
 }
+mod document;
+pub use document::Document;
+pub use document::Line;
+pub use document::LineEnding;
+pub use document::Source;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Ending {
-    Lf,
-    CrLf,
-    Cr,
+type Check = dyn Fn(&Document<'_>, &mut Reporter<'_>) + Send + Sync;
+
+pub struct Rule {
+    id: &'static str,
+    check: Box<Check>,
 }
 
-impl Ending {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Lf => "LF",
-            Self::CrLf => "CRLF",
-            Self::Cr => "CR",
+impl Rule {
+    pub fn new(
+        id: &'static str,
+        check: impl Fn(&Document<'_>, &mut Reporter<'_>) + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            id,
+            check: Box::new(check),
         }
+    }
+
+    pub fn id(&self) -> &'static str {
+        self.id
     }
 }
 
-struct Line<'a> {
-    body: &'a str,
-    ending: Option<Ending>,
-    number: usize,
-    offset: usize,
-    next_offset: usize,
+pub struct Reporter<'a> {
+    rule: &'static str,
+    document: &'a Document<'a>,
+    diagnostics: &'a mut Vec<Diagnostic>,
 }
 
-impl Line<'_> {
-    fn position(&self, prefix: &str) -> Position {
-        Position {
-            byte: self.offset + prefix.len(),
-            line: self.number,
-            column: prefix.chars().count(),
-            utf16_column: prefix.encode_utf16().count(),
-        }
+#[derive(Debug, PartialEq, Eq)]
+pub struct InvalidRange {
+    pub rule: &'static str,
+    pub bytes: Range<usize>,
+}
+
+impl std::fmt::Display for InvalidRange {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "Rule {} reported an invalid byte range {:?}.",
+            self.rule, self.bytes
+        )
     }
 }
 
-fn lines(text: &str) -> impl Iterator<Item = Line<'_>> {
-    let mut offset = 0;
-    (0..).map_while(move |number| {
-        let remaining = &text[offset..];
-        if remaining.is_empty() {
-            return None;
-        }
-        let (body, rest) =
-            remaining.split_at(remaining.find(['\r', '\n']).unwrap_or(remaining.len()));
-        let (ending, width) = match rest.as_bytes() {
-            [b'\r', b'\n', ..] => (Some(Ending::CrLf), 2),
-            [b'\r', ..] => (Some(Ending::Cr), 1),
-            [b'\n', ..] => (Some(Ending::Lf), 1),
-            _ => (None, 0),
-        };
-        let next_offset = offset + body.len() + width;
-        let line = Line {
-            body,
-            ending,
-            number,
-            offset,
-            next_offset,
-        };
-        offset = next_offset;
-        Some(line)
-    })
-}
+impl std::error::Error for InvalidRange {}
 
-pub fn lint(text: &str) -> Vec<Diagnostic> {
-    let mut diagnostics = Vec::new();
-    let mut first_ending = None;
-    for line in lines(text) {
-        first_ending = first_ending.or(line.ending);
-        diagnostics.extend(trailing_whitespace(&line));
-        diagnostics.extend(mixed_line_endings(&line, first_ending));
-        diagnostics.extend(missing_final_newline(&line));
+impl Reporter<'_> {
+    pub fn report(
+        &mut self,
+        bytes: Range<usize>,
+        message: impl Into<String>,
+    ) -> Result<(), InvalidRange> {
+        let range = self.document.range(bytes.clone()).ok_or(InvalidRange {
+            rule: self.rule,
+            bytes,
+        })?;
+        self.diagnostics.push(Diagnostic {
+            rule: self.rule,
+            message: message.into(),
+            range,
+        });
+        Ok(())
     }
-    diagnostics
 }
 
-fn trailing_whitespace(line: &Line) -> Option<Diagnostic> {
-    let trimmed = line.body.trim_end_matches([' ', '\t']);
-    (trimmed.len() < line.body.len()).then(|| Diagnostic {
-        rule: "trailing-whitespace",
-        message: "Remove trailing spaces and tabs.".into(),
-        range: line.position(trimmed)..line.position(line.body),
-    })
+pub struct Engine {
+    rules: Vec<Rule>,
 }
 
-fn mixed_line_endings(line: &Line, first: Option<Ending>) -> Option<Diagnostic> {
-    let actual = line.ending?;
-    let expected = first?;
-    (actual != expected).then(|| Diagnostic {
-        rule: "mixed-line-endings",
-        message: format!("Replace {} with {}.", actual.name(), expected.name()),
-        range: line.position(line.body)..Position {
-            byte: line.next_offset,
-            line: line.number + 1,
-            column: 0,
-            utf16_column: 0,
-        },
-    })
-}
-
-fn missing_final_newline(line: &Line) -> Option<Diagnostic> {
-    line.ending.is_none().then(|| {
-        let end = line.position(line.body);
-        Diagnostic {
-            rule: "missing-final-newline",
-            message: "Add a final newline.".into(),
-            range: end..end,
+impl Engine {
+    pub fn new(rules: impl IntoIterator<Item = Rule>) -> Result<Self, String> {
+        let rules: Vec<_> = rules.into_iter().collect();
+        let mut ids = std::collections::HashSet::new();
+        for rule in &rules {
+            if rule.id.trim().is_empty() {
+                return Err("Supply a rule ID.".into());
+            }
+            if !ids.insert(rule.id) {
+                return Err(format!("Duplicate rule ID '{}'.", rule.id));
+            }
         }
-    })
+        Ok(Self { rules })
+    }
+
+    pub fn lint(&self, document: &Document<'_>) -> Vec<Diagnostic> {
+        let mut diagnostics = Vec::new();
+        for rule in &self.rules {
+            let mut reporter = Reporter {
+                rule: rule.id,
+                document,
+                diagnostics: &mut diagnostics,
+            };
+            (rule.check)(document, &mut reporter);
+        }
+        diagnostics.sort_by_key(|d| (d.range.start.byte, d.range.end.byte, d.rule));
+        diagnostics
+    }
 }
 
 #[cfg(test)]
@@ -131,50 +125,50 @@ mod tests {
     use super::*;
 
     #[test]
-    fn accepts_empty_and_consistent_text() {
-        for text in ["", "\n", "a\rb\r", "a\r\nb\r\n", "a b\nx\ty\n"] {
-            assert_eq!(lint(text), []);
-        }
+    fn rejects_empty_and_duplicate_rule_ids() {
+        let rule = || Rule::new("same", |_, _| {});
+        assert!(Engine::new([rule(), rule()]).is_err());
+        assert!(Engine::new([Rule::new(" ", |_, _| {})]).is_err());
     }
 
     #[test]
-    fn reports_exact_unicode_and_newline_ranges_in_source_order() {
-        let text = "😀 \t\r\né\na\rb\r\nend ";
-        let findings = lint(text);
-        assert_eq!(
-            findings[0].range.start,
-            Position {
-                byte: 4,
-                line: 0,
-                column: 1,
-                utf16_column: 2
+    fn rejects_invalid_ranges_and_keeps_valid_reports() {
+        let engine = Engine::new([Rule::new("example", |_, reporter| {
+            for bytes in [1..4, 4..5, 6..7] {
+                let error = reporter.report(bytes.clone(), "invalid").unwrap_err();
+                assert_eq!(
+                    error,
+                    InvalidRange {
+                        rule: "example",
+                        bytes
+                    }
+                );
             }
-        );
+            reporter.report(4..6, "valid").unwrap();
+        })])
+        .unwrap();
+        let findings = engine.lint(&Document::new(Source::Anonymous, "😀\r\n"));
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].message, "valid");
+    }
+
+    #[test]
+    fn sorts_across_rules_and_preserves_ties() {
+        let engine = Engine::new([
+            Rule::new("z", |_, r| {
+                r.report(2..2, "last").unwrap();
+                r.report(0..1, "second").unwrap();
+            }),
+            Rule::new("a", |_, r| r.report(0..1, "first").unwrap()),
+        ])
+        .unwrap();
+        let findings = engine.lint(&Document::new(Source::Anonymous, "ab"));
         assert_eq!(
-            findings[1].range.end,
-            Position {
-                byte: 11,
-                line: 2,
-                column: 0,
-                utf16_column: 0
-            }
+            findings
+                .iter()
+                .map(|d| d.message.as_str())
+                .collect::<Vec<_>>(),
+            ["first", "second", "last"]
         );
-        assert_eq!(findings[1].message, "Replace LF with CRLF.");
-        assert_eq!(findings[2].message, "Replace CR with CRLF.");
-        let slices: Vec<_> = findings
-            .iter()
-            .map(|d| (d.rule, &text[d.range.start.byte..d.range.end.byte]))
-            .collect();
-        assert_eq!(
-            slices,
-            [
-                ("trailing-whitespace", " \t"),
-                ("mixed-line-endings", "\n"),
-                ("mixed-line-endings", "\r"),
-                ("trailing-whitespace", " "),
-                ("missing-final-newline", ""),
-            ]
-        );
-        assert_eq!(lint("\n\r\n")[0].range.end.byte, 3);
     }
 }

@@ -1,10 +1,12 @@
-use serde_json::{Value, json};
-use std::{
-    fs,
-    io::{BufRead, BufReader, Read, Write},
-    path::Path,
-    process::{Child, ChildStdout, Command, Stdio},
-};
+mod support;
+use serde_json::Value;
+use serde_json::json;
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+use std::process::Command;
+use std::process::Stdio;
+use support::Session;
 use tempfile::tempdir_in;
 
 const BIN: &str = env!("CARGO_BIN_EXE_shitlint");
@@ -96,85 +98,9 @@ fn directory_walk_respects_ignores_and_distinguishes_explicit_binary_files() {
     }
 }
 
-struct Session {
-    child: Child,
-    reader: BufReader<ChildStdout>,
-    lsp: bool,
-}
-
-impl Session {
-    fn start(mode: &str, cwd: &Path) -> Self {
-        let mut child = Command::new(BIN)
-            .arg(mode)
-            .current_dir(cwd)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let reader = BufReader::new(child.stdout.take().unwrap());
-        Self {
-            child,
-            reader,
-            lsp: mode == "lsp",
-        }
-    }
-
-    fn send(&mut self, message: Value) {
-        let input = self.child.stdin.as_mut().unwrap();
-        let body = message.to_string();
-        if self.lsp {
-            write!(input, "Content-Length: {}\r\n\r\n{}", body.len(), body).unwrap();
-        } else {
-            writeln!(input, "{body}").unwrap();
-        }
-    }
-
-    fn read(&mut self) -> Value {
-        let mut line = String::new();
-        assert_ne!(self.reader.read_line(&mut line).unwrap(), 0);
-        if self.lsp {
-            let size: usize = line
-                .trim()
-                .strip_prefix("Content-Length: ")
-                .unwrap()
-                .parse()
-                .unwrap();
-            loop {
-                line.clear();
-                assert_ne!(self.reader.read_line(&mut line).unwrap(), 0);
-                if line == "\r\n" {
-                    break;
-                }
-            }
-            let mut body = vec![0; size];
-            self.reader.read_exact(&mut body).unwrap();
-            serde_json::from_slice(&body).unwrap()
-        } else {
-            serde_json::from_str(&line).unwrap()
-        }
-    }
-
-    fn request(&mut self, id: u32, method: &str, params: Value) -> Value {
-        self.send(json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}));
-        let reply = self.read();
-        assert_eq!(reply["id"], id, "{reply}");
-        assert!(reply.get("result").is_some(), "{reply}");
-        reply["result"].clone()
-    }
-
-    fn notify(&mut self, method: &str, params: Value) {
-        self.send(json!({"jsonrpc":"2.0","method":method,"params":params}));
-    }
-
-    fn finish(mut self) {
-        drop(self.child.stdin.take());
-        assert!(self.child.wait().unwrap().success());
-    }
-}
-
 #[test]
 fn lsp_publishes_utf16_ranges_and_clears_diagnostics() {
-    let mut server = Session::start("lsp", Path::new("."));
+    let mut server = Session::start(&mut Command::new(BIN), "lsp", Path::new("."));
     let init = server.request(1, "initialize", json!({"capabilities":{}}));
     assert_eq!(init["capabilities"]["textDocumentSync"], 1);
     assert_eq!(init["serverInfo"]["name"], "shitlint");
@@ -227,7 +153,7 @@ fn mcp_exposes_identical_text_and_file_results_and_confines_paths() {
     fs::create_dir(&dir).unwrap();
     fs::write(dir.join("sample"), TEXT).unwrap();
     fs::write(root.path().join("outside"), "outside").unwrap();
-    let mut server = Session::start("mcp", &dir);
+    let mut server = Session::start(&mut Command::new(BIN), "mcp", &dir);
     let init = server.request(1,"initialize",json!({"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}));
     assert_eq!(init["serverInfo"]["name"], "shitlint");
     server.notify("notifications/initialized", json!({}));
@@ -275,7 +201,9 @@ fn mcp_exposes_identical_text_and_file_results_and_confines_paths() {
 #[cfg(unix)]
 #[test]
 fn cli_accepts_non_utf8_paths_and_skips_discovered_links_and_sockets() {
-    use std::os::unix::{ffi::OsStrExt, fs::symlink, net::UnixListener};
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::symlink;
+    use std::os::unix::net::UnixListener;
     let root = tempdir_in(".").unwrap();
     let dir = root.path();
     let name = std::ffi::OsStr::from_bytes(b"file-\xff");

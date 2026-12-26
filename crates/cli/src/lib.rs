@@ -1,10 +1,17 @@
-use crate::input::{read_text, visit_files};
-use std::{ffi::OsString, io, path::Path, process::ExitCode};
+use shitlint_engine::Document;
+use shitlint_engine::Engine;
+use shitlint_engine::Source;
+use shitlint_files::read_text;
+use shitlint_files::visit_files;
+use std::ffi::OsString;
+use std::io;
+use std::path::Path;
+use std::process::ExitCode;
 
-pub fn check(paths: Vec<OsString>) -> ExitCode {
+pub fn check(engine: &Engine, paths: Vec<OsString>) -> ExitCode {
     let mut status = 0;
     let mut report = |result: Result<(&Path, String), String>| match result {
-        Ok((path, text)) => status = status.max(render(path, &text)),
+        Ok((path, text)) => status = status.max(render(engine, path, &text)),
         Err(error) => {
             eprintln!("{error}");
             status = 2;
@@ -24,9 +31,14 @@ pub fn check(paths: Vec<OsString>) -> ExitCode {
     status.into()
 }
 
-fn render(path: &Path, text: &str) -> u8 {
+fn render(engine: &Engine, path: &Path, text: &str) -> u8 {
+    let source = if path == Path::new("-") {
+        Source::Anonymous
+    } else {
+        Source::Path(path)
+    };
+    let diagnostics = engine.lint(&Document::new(source, text));
     let path = path.display();
-    let diagnostics = shitlint_engine::lint(text);
     for diagnostic in &diagnostics {
         let start = diagnostic.range.start;
         println!(

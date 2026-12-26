@@ -1,6 +1,17 @@
-use tower_lsp_server::{Client, LanguageServer, LspService, Server, jsonrpc::Result, ls_types::*};
+use shitlint_engine::Document;
+use shitlint_engine::Engine;
+use shitlint_engine::Source;
+use tower_lsp_server::Client;
+use tower_lsp_server::LanguageServer;
+use tower_lsp_server::LspService;
+use tower_lsp_server::Server;
+use tower_lsp_server::jsonrpc::Result;
+use tower_lsp_server::ls_types::*;
 
-struct Linter(Client);
+struct Linter {
+    client: Client,
+    engine: Engine,
+}
 
 fn position(point: shitlint_engine::Position) -> Position {
     Position::new(point.line as u32, point.utf16_column as u32)
@@ -8,7 +19,9 @@ fn position(point: shitlint_engine::Position) -> Position {
 
 impl Linter {
     async fn publish(&self, uri: Uri, version: i32, text: &str) {
-        let diagnostics = shitlint_engine::lint(text)
+        let diagnostics = self
+            .engine
+            .lint(&Document::new(Source::Uri(uri.as_str()), text))
             .into_iter()
             .map(|finding| Diagnostic {
                 range: Range::new(position(finding.range.start), position(finding.range.end)),
@@ -19,7 +32,7 @@ impl Linter {
                 ..Default::default()
             })
             .collect();
-        self.0
+        self.client
             .publish_diagnostics(uri, diagnostics, Some(version))
             .await;
     }
@@ -30,7 +43,7 @@ impl LanguageServer for Linter {
         Ok(InitializeResult {
             offset_encoding: None,
             server_info: Some(ServerInfo {
-                name: env!("CARGO_PKG_NAME").into(),
+                name: "shitlint".into(),
                 version: Some(env!("CARGO_PKG_VERSION").into()),
             }),
             capabilities: ServerCapabilities {
@@ -61,15 +74,15 @@ impl LanguageServer for Linter {
     }
 
     async fn did_close(&self, params: DidCloseTextDocumentParams) {
-        self.0
+        self.client
             .publish_diagnostics(params.text_document.uri, vec![], None)
             .await;
     }
 }
 
 #[tokio::main(flavor = "current_thread")]
-pub async fn serve() -> std::result::Result<(), Box<dyn std::error::Error>> {
-    let (service, socket) = LspService::new(Linter);
+pub async fn serve(engine: Engine) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let (service, socket) = LspService::new(|client| Linter { client, engine });
     Server::new(tokio::io::stdin(), tokio::io::stdout(), socket)
         .concurrency_level(1)
         .serve(service)

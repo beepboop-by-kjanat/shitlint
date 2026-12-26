@@ -806,21 +806,62 @@ dependencies = [
 name = "shitlint"
 version = "0.1.0"
 dependencies = [
- "cap-std",
- "ignore",
- "rmcp",
- "schemars",
- "serde",
  "serde_json",
+ "shitlint-cli",
  "shitlint-engine",
+ "shitlint-lsp",
+ "shitlint-mcp",
+ "shitlint-rules",
  "tempfile",
- "tokio",
- "tower-lsp-server",
+]
+
+[[package]]
+name = "shitlint-cli"
+version = "0.1.0"
+dependencies = [
+ "shitlint-engine",
+ "shitlint-files",
 ]
 
 [[package]]
 name = "shitlint-engine"
 version = "0.1.0"
+
+[[package]]
+name = "shitlint-files"
+version = "0.1.0"
+dependencies = [
+ "ignore",
+]
+
+[[package]]
+name = "shitlint-lsp"
+version = "0.1.0"
+dependencies = [
+ "shitlint-engine",
+ "tokio",
+ "tower-lsp-server",
+]
+
+[[package]]
+name = "shitlint-mcp"
+version = "0.1.0"
+dependencies = [
+ "cap-std",
+ "rmcp",
+ "schemars",
+ "serde",
+ "shitlint-engine",
+ "shitlint-files",
+ "tokio",
+]
+
+[[package]]
+name = "shitlint-rules"
+version = "0.1.0"
+dependencies = [
+ "shitlint-engine",
+]
 
 [[package]]
 name = "slab"
