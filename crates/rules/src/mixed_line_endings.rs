@@ -19,9 +19,10 @@ pub fn rule() -> Rule {
                 && actual != expected
             {
                 reporter
-                    .report(
+                    .report_replacement(
                         line.ending_range(),
                         format!("Replace {} with {}.", name(actual), name(expected)),
+                        expected.as_str(),
                     )
                     .expect("The span covers a complete line ending");
             }

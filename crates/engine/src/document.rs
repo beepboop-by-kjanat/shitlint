@@ -4,6 +4,8 @@ use std::io::Read;
 use std::io::{self};
 use std::ops::Range;
 use std::path::Path;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source<'a> {
@@ -17,6 +19,16 @@ pub enum LineEnding {
     Lf,
     CrLf,
     Cr,
+}
+
+impl LineEnding {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Lf => "\n",
+            Self::CrLf => "\r\n",
+            Self::Cr => "\r",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,7 +90,12 @@ pub fn read_text(source: impl Read) -> io::Result<String> {
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.utf8_error()))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DocumentId(usize);
+
+#[derive(Debug)]
 pub struct Document<'a> {
+    id: DocumentId,
     source: Source<'a>,
     text: &'a str,
     starts: Vec<usize>,
@@ -86,6 +103,11 @@ pub struct Document<'a> {
 
 impl<'a> Document<'a> {
     pub fn new(source: Source<'a>, text: &'a str) -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let id = DocumentId(
+            NEXT.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+                .expect("Document IDs exhausted"),
+        );
         let mut starts = vec![0];
         for (byte, ch) in text.match_indices(['\r', '\n']) {
             if ch == "\n" || text.as_bytes().get(byte + 1) != Some(&b'\n') {
@@ -93,10 +115,15 @@ impl<'a> Document<'a> {
             }
         }
         Self {
+            id,
             source,
             text,
             starts,
         }
+    }
+
+    pub fn id(&self) -> DocumentId {
+        self.id
     }
 
     pub fn source(&self) -> Source<'a> {

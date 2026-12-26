@@ -8,3 +8,4 @@ description       = "Parse Shitlint commands, discover files, check standard inp
 clap                      = { workspace = true, features = ["derive"] }
 ignore.workspace          = true
 shitlint-engine.workspace = true
+tempfile.workspace        = true

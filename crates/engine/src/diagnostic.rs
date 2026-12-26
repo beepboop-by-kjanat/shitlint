@@ -1,4 +1,5 @@
 use crate::Document;
+use crate::Edit;
 use crate::Position;
 use std::ops::Range;
 
@@ -6,6 +7,7 @@ use std::ops::Range;
 pub struct Diagnostic {
     rule: &'static str,
     message: String,
+    fix: Vec<Edit>,
     range: Range<Position>,
 }
 
@@ -24,6 +26,10 @@ impl Diagnostic {
 
     pub fn bytes(&self) -> Range<usize> {
         self.range.start.byte()..self.range.end.byte()
+    }
+
+    pub fn fix(&self) -> &[Edit] {
+        &self.fix
     }
 
     pub fn into_message(self) -> String {
@@ -73,14 +79,46 @@ impl<'a> Reporter<'a> {
         bytes: Range<usize>,
         message: impl Into<String>,
     ) -> Result<(), InvalidRange> {
-        let range = self.document.range(bytes.clone()).ok_or(InvalidRange {
+        self.report_with_fix(bytes, message, [])
+    }
+
+    /// Replace the highlighted text.
+    pub fn report_replacement(
+        &mut self,
+        bytes: Range<usize>,
+        message: impl Into<String>,
+        replacement: impl Into<String>,
+    ) -> Result<(), InvalidRange> {
+        self.push(bytes, message.into(), |location| {
+            vec![location.replace(replacement)]
+        })
+    }
+
+    /// The highlight and the edits can cover different spans.
+    pub fn report_with_fix(
+        &mut self,
+        bytes: Range<usize>,
+        message: impl Into<String>,
+        edits: impl IntoIterator<Item = Edit>,
+    ) -> Result<(), InvalidRange> {
+        self.push(bytes, message.into(), |_| edits.into_iter().collect())
+    }
+
+    fn push(
+        &mut self,
+        bytes: Range<usize>,
+        message: String,
+        fix: impl FnOnce(crate::Location) -> Vec<Edit>,
+    ) -> Result<(), InvalidRange> {
+        let location = self.document.location(bytes.clone()).ok_or(InvalidRange {
             rule: self.rule,
             bytes,
         })?;
         self.diagnostics.push(Diagnostic {
             rule: self.rule,
-            message: message.into(),
-            range,
+            message,
+            range: location.range().clone(),
+            fix: fix(location),
         });
         Ok(())
     }

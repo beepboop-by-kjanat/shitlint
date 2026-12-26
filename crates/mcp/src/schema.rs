@@ -42,3 +42,9 @@ impl From<Diagnostic> for Finding {
         }
     }
 }
+
+#[derive(Serialize, JsonSchema)]
+pub(crate) struct FixedText {
+    pub(crate) text: String,
+    pub(crate) diagnostics: Vec<Finding>,
+}

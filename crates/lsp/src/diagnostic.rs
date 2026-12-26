@@ -5,7 +5,7 @@ use tower_lsp_server::ls_types::NumberOrString;
 use tower_lsp_server::ls_types::Position;
 use tower_lsp_server::ls_types::Range;
 
-fn position(document: &Document<'_>, point: shitlint_engine::Position) -> Position {
+pub(crate) fn position(document: &Document<'_>, point: shitlint_engine::Position) -> Position {
     let line = document
         .line(point.line())
         .expect("The document contains the diagnostic");

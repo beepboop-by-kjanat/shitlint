@@ -5,7 +5,15 @@ pub fn rule() -> Rule {
         let text = document.text();
         if !text.is_empty() && !text.ends_with(['\r', '\n']) {
             reporter
-                .report(text.len()..text.len(), "Add a final newline.")
+                .report_replacement(
+                    text.len()..text.len(),
+                    "Add a final newline.",
+                    document
+                        .line(0)
+                        .and_then(|line| line.ending())
+                        .unwrap_or(shitlint_engine::LineEnding::Lf)
+                        .as_str(),
+                )
                 .expect("EOF is a document boundary");
         }
     })

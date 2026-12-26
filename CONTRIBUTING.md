@@ -28,7 +28,11 @@ rules and passes that engine to the command you chose.
    shows how to inspect each line and report an exact byte range.
 2. Give the rule a unique ID. Declare its module and add its constructor
    to [`builtins()`](crates/rules/src/lib.rs).
-3. Test valid input and the exact range of each finding in the rule module.
+3. Use `report` for findings without fixes. Use `report_replacement` to replace
+   the highlighted range, or `report_with_fix` for a group of edits. See the
+   [engine API](crates/engine/README.md) for cross-document edits.
+4. Test valid input and the exact range of each finding in the rule module.
+   Check the corrected text and verify that a second pass leaves it unchanged.
    Run `cargo test --locked -p shitlint-rules`.
 
 ## Test the change

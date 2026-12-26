@@ -31,7 +31,7 @@ fn mcp_exposes_identical_text_and_file_results_and_confines_paths() {
         .map(|t| t["name"].as_str().unwrap())
         .collect();
     names.sort();
-    assert_eq!(names, ["lint_file", "lint_text"]);
+    assert_eq!(names, ["fix_text", "lint_file", "lint_text"]);
     let text = server.request(
         3,
         "tools/call",
@@ -51,6 +51,16 @@ fn mcp_exposes_identical_text_and_file_results_and_confines_paths() {
             {"rule":"missing-final-newline","message":"Add a final newline.","start":11,"end":11,"line":3,"column":2}
         ])
     );
+    let fixed = server.request(
+        6,
+        "tools/call",
+        json!({"name":"fix_text","arguments":{"text":TEXT}}),
+    );
+    assert_eq!(
+        fixed["structuredContent"],
+        json!({"text":"😀\r\né\r\nx\r\n","diagnostics":[]})
+    );
+    assert_eq!(fs::read_to_string(dir.join("sample")).unwrap(), TEXT);
     #[cfg(unix)]
     std::os::unix::fs::symlink("../outside", dir.join("link")).unwrap();
     for path in ["../outside", ".", "missing", "/absolute", "link"] {

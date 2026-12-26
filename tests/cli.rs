@@ -150,6 +150,10 @@ fn cli_prints_command_help_and_version_on_stdout() {
                 ],
             ),
             (
+                Some("fix"),
+                vec!["shitlint fix <PATH>...", "standard input", "Exit codes:"],
+            ),
+            (
                 Some("lsp"),
                 vec!["shitlint lsp", "standard input and output", "editor"],
             ),
@@ -238,5 +242,98 @@ fn cli_checks_dash_prefixed_paths_after_the_option_terminator() {
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
         "--help:1:2: missing-final-newline: Add a final newline.\n-notes.txt:1:2: missing-final-newline: Add a final newline.\n"
+    );
+}
+
+#[test]
+fn fix_writes_only_corrected_text_to_stdout_for_stdin() {
+    let mut child = Command::new(BIN)
+        .args(["fix", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(TEXT.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, "😀\r\né\r\nx\r\n".as_bytes());
+    assert!(output.stderr.is_empty());
+}
+
+#[test]
+fn fixes_files_and_directories_without_rewriting_clean_or_ignored_files() {
+    let root = tempdir_in(".").unwrap();
+    let dir = root.path();
+    fs::create_dir(dir.join("nested")).unwrap();
+    fs::write(dir.join(".ignore"), "skip\n").unwrap();
+    fs::write(dir.join("skip"), TEXT).unwrap();
+    fs::write(dir.join("nested/sample"), TEXT).unwrap();
+    fs::write(dir.join("binary"), "a\0b").unwrap();
+    let run = |args: &[&str]| {
+        Command::new(BIN)
+            .current_dir(dir)
+            .arg("fix")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    for args in [&["skip", "-"][..], &["binary"], &[]] {
+        assert_eq!(run(args).status.code(), Some(2));
+    }
+    assert!(run(&["."]).status.success());
+    let sample = dir.join("nested/sample");
+    assert_eq!(fs::read_to_string(&sample).unwrap(), "😀\r\né\r\nx\r\n");
+    assert_eq!(fs::read_to_string(dir.join("skip")).unwrap(), TEXT);
+    assert_eq!(fs::read(dir.join("binary")).unwrap(), b"a\0b");
+    let stamp = fs::metadata(&sample).unwrap().modified().unwrap();
+    assert!(run(&["nested/sample", "skip"]).status.success());
+    assert_eq!(fs::metadata(sample).unwrap().modified().unwrap(), stamp);
+    assert_eq!(
+        fs::read_to_string(dir.join("skip")).unwrap(),
+        "😀\r\né\r\nx\r\n"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn fixes_preserve_executable_bits_and_reject_links_and_read_only_files() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::symlink;
+    let root = tempdir_in(".").unwrap();
+    let dir = root.path();
+    fs::create_dir(dir.join("folder")).unwrap();
+    let sample = dir.join("folder/sample");
+    fs::write(&sample, TEXT).unwrap();
+    symlink("folder/sample", dir.join("link")).unwrap();
+    symlink("folder", dir.join("folder-link")).unwrap();
+    let run = |arg: &str| {
+        Command::new(BIN)
+            .current_dir(dir)
+            .args(["fix", arg])
+            .output()
+            .unwrap()
+    };
+    for path in ["link", "folder-link/", "folder-link/sample"] {
+        assert_eq!(run(path).status.code(), Some(2));
+    }
+    fs::hard_link(&sample, dir.join("alias")).unwrap();
+    assert_eq!(run("folder/sample").status.code(), Some(2));
+    assert_eq!(fs::read_to_string(&sample).unwrap(), TEXT);
+    assert_eq!(fs::read_to_string(dir.join("alias")).unwrap(), TEXT);
+    fs::remove_file(dir.join("alias")).unwrap();
+    fs::set_permissions(&sample, fs::Permissions::from_mode(0o444)).unwrap();
+    assert_eq!(run("folder/sample").status.code(), Some(2));
+    assert_eq!(fs::read_to_string(&sample).unwrap(), TEXT);
+    fs::set_permissions(&sample, fs::Permissions::from_mode(0o751)).unwrap();
+    assert!(run("folder/sample").status.success());
+    assert_eq!(
+        fs::metadata(&sample).unwrap().permissions().mode() & 0o777,
+        0o751
     );
 }

@@ -41,6 +41,33 @@ fn lsp_publishes_utf16_ranges_and_clears_diagnostics() {
             json!({"start":{"line":start.0,"character":start.1},"end":{"line":end.0,"character":end.1}})
         );
     }
+    assert_eq!(init["capabilities"]["codeActionProvider"], true);
+    let params = json!({"textDocument":{"uri":uri},"range":{"start":diagnostics[0]["range"]["start"],"end":diagnostics[2]["range"]["end"]},"context":{"diagnostics":diagnostics,"only":["quickfix"]}});
+    let actions = server.request(3, "textDocument/codeAction", params.clone());
+    assert_eq!(actions.as_array().unwrap().len(), 3);
+    for (index, replacement) in ["", "\r\n", "\r\n"].into_iter().enumerate() {
+        let action = &actions[index];
+        assert_eq!(action["kind"], "quickfix");
+        let change = &action["edit"]["documentChanges"][0];
+        assert_eq!(change["textDocument"], json!({"uri":uri,"version":1}));
+        assert_eq!(
+            change["edits"],
+            json!([{"range":diagnostics[index]["range"],"newText":replacement}])
+        );
+    }
+    let mut other = params.clone();
+    other["range"] = diagnostics[0]["range"].clone();
+    other["context"]["diagnostics"] =
+        json!([{"range":other["range"],"source":"other","message":"check"}]);
+    assert_eq!(
+        server.request(6, "textDocument/codeAction", other.clone()),
+        json!([actions[0]])
+    );
+    other["context"]["only"] = json!(["refactor"]);
+    assert_eq!(
+        server.request(7, "textDocument/codeAction", other),
+        json!([])
+    );
     for (version, text, count) in [(2, "clean\n", 0), (3, "dirty", 1)] {
         server.notify(
             "textDocument/didChange",
@@ -48,6 +75,16 @@ fn lsp_publishes_utf16_ranges_and_clears_diagnostics() {
         );
         let update = server.read();
         assert_eq!(update["params"]["version"], version);
+        let current = server.request(4, "textDocument/codeAction", params.clone());
+        assert_eq!(current.as_array().unwrap().len(), count);
+        if count == 1 {
+            let change = &current[0]["edit"]["documentChanges"][0];
+            assert_eq!(change["textDocument"]["version"], version);
+            assert_eq!(
+                change["edits"][0]["range"],
+                update["params"]["diagnostics"][0]["range"]
+            );
+        }
         assert_eq!(
             update["params"]["diagnostics"].as_array().unwrap().len(),
             count
@@ -55,6 +92,10 @@ fn lsp_publishes_utf16_ranges_and_clears_diagnostics() {
     }
     server.notify("textDocument/didClose", json!({"textDocument":{"uri":uri}}));
     assert_eq!(server.read()["params"], json!({"uri":uri,"diagnostics":[]}));
+    assert_eq!(
+        server.request(5, "textDocument/codeAction", params),
+        Value::Null
+    );
     server.request(2, "shutdown", Value::Null);
     server.notify("exit", Value::Null);
     server.finish();

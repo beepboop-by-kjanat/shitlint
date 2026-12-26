@@ -25,3 +25,30 @@ fn lint(rule: Rule, text: &str) -> Vec<shitlint_engine::Diagnostic> {
         .unwrap()
         .lint(&Document::new(Source::Anonymous, text))
 }
+
+#[test]
+fn fixes_are_idempotent_and_preserve_the_first_line_ending() {
+    use shitlint_engine::Document;
+    use shitlint_engine::Source;
+    let engine = engine();
+    for (before, after) in [
+        ("", ""),
+        ("😀 \t", "😀\n"),
+        ("\t", "\n"),
+        ("é\r\nx \ny\tz  ", "é\r\nx\r\ny\tz\r\n"),
+        ("a\rb\r\nc", "a\rb\rc\r"),
+        ("a\nb\r", "a\nb\n"),
+    ] {
+        for input in [before, after] {
+            let fixed = engine
+                .fix(&Document::new(Source::Anonymous, input))
+                .unwrap();
+            assert_eq!(fixed, after);
+            assert!(
+                engine
+                    .lint(&Document::new(Source::Anonymous, &fixed))
+                    .is_empty()
+            );
+        }
+    }
+}

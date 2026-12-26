@@ -14,3 +14,7 @@ Directory scans respect `.gitignore` and `.ignore`. If `assets/logo.png`
 contains a NUL byte, `shitlint check assets` skips it. When you name the file
 explicitly, `shitlint check assets/logo.png` reports the NUL byte and exits
 with code 2.
+
+Pass the same engine and paths to `shitlint_cli::fix` to update files in place.
+A single `-` sends corrected standard input to stdout. Shitlint reports any
+remaining findings on stderr and returns the status of the corrected text.

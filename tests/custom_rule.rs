@@ -34,6 +34,20 @@ fn custom_engine() -> Engine {
                 .expect("Marker matches have valid text boundaries");
         }
     }));
+    rules.push(Rule::new("wrap", |document, reporter| {
+        if document.text() == "😀A+B\n" {
+            reporter
+                .report_with_fix(
+                    5..6,
+                    "Wrap the sum.",
+                    [
+                        document.location(7..7).unwrap().replace(")"),
+                        document.location(4..4).unwrap().replace("("),
+                    ],
+                )
+                .unwrap();
+        }
+    }));
     Engine::new(rules).unwrap()
 }
 
@@ -74,6 +88,10 @@ fn custom_rule() {
                 );
                 print!("\0");
             }
+            "fix" => assert_eq!(
+                shitlint_cli::fix(&engine, vec!["sample".into()]),
+                shitlint_cli::Status::Clean
+            ),
             "lsp" => shitlint_lsp::serve(engine).unwrap(),
             "mcp" => shitlint_mcp::serve(engine).unwrap(),
             _ => panic!("Unknown adapter {mode}"),
@@ -95,6 +113,10 @@ fn custom_rule() {
     );
     verify_lsp(dir);
     verify_mcp(dir);
+    fs::write(dir.join("sample"), "😀A+B\n").unwrap();
+    let output = child("fix").current_dir(dir).output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(fs::read_to_string(dir.join("sample")).unwrap(), "😀(A+B)\n");
 }
 
 fn verify_lsp(dir: &Path) {
@@ -111,6 +133,30 @@ fn verify_lsp(dir: &Path) {
     assert_eq!(
         diagnostic["range"],
         json!({"start":{"line":1,"character":2},"end":{"line":1,"character":7}})
+    );
+    server.notify("textDocument/didChange",json!({"textDocument":{"uri":"untitled:sample","version":2},"contentChanges":[{"text":"😀A+B\n"}]}));
+    let event = server.read();
+    let diagnostic = &event["params"]["diagnostics"][0];
+    assert_eq!(diagnostic["code"], "wrap");
+    let actions = server.request(
+        3,
+        "textDocument/codeAction",
+        json!({
+            "textDocument":{"uri":"untitled:sample"},
+            "range":diagnostic["range"],
+            "context":{"diagnostics":[diagnostic]}
+        }),
+    );
+    let change = &actions[0]["edit"]["documentChanges"][0];
+    assert_eq!(change["textDocument"]["version"], 2);
+    let at = |column| json!({"line":0,"character":column});
+    assert_eq!(diagnostic["range"], json!({"start":at(3),"end":at(4)}));
+    assert_eq!(
+        change["edits"],
+        json!([
+            {"range":{"start":at(2),"end":at(2)},"newText":"("},
+            {"range":{"start":at(5),"end":at(5)},"newText":")"}
+        ])
     );
     server.request(2, "shutdown", Value::Null);
     server.notify("exit", Value::Null);
@@ -130,5 +176,23 @@ fn verify_mcp(dir: &Path) {
             json!([{"rule":"unfinished","message":format!("Resolve FIXME in {identity}."),"start":10,"end":15,"line":2,"column":2}])
         );
     }
+    let fixed = server.request(
+        3,
+        "tools/call",
+        json!({"name":"fix_text","arguments":{"text":"😀A+B\n"}}),
+    );
+    assert_eq!(
+        fixed["structuredContent"],
+        json!({"text":"😀(A+B)\n","diagnostics":[]})
+    );
+    let unresolved = server.request(
+        4,
+        "tools/call",
+        json!({"name":"fix_text","arguments":{"text":TEXT}}),
+    );
+    assert_eq!(
+        unresolved["structuredContent"]["diagnostics"][0]["rule"],
+        "unfinished"
+    );
     server.finish();
 }

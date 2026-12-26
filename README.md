@@ -48,11 +48,35 @@ continues checking files and exits with code 2.
 | 1         | Shitlint found at least one problem.             |
 | 2         | An argument or input prevented a complete check. |
 
+## Fix files
+
+`shitlint fix` rewrites changed files in place. It removes trailing spaces and
+tabs, matches every line ending to the first one and adds a final newline to
+nonempty files. A file with no line endings gets LF. Check your paths first.
+Removing two trailing spaces from Markdown can remove a hard line break.
+
+```sh
+shitlint check src
+shitlint fix src
+shitlint fix notes.txt
+printf 'hello  \nworld' | shitlint fix -
+```
+
+The last command writes `hello\nworld\n` to standard output. Use `-` alone.
+Directory scans follow the same ignore rules as `check`. Shitlint refuses to
+replace symbolic links, read-only files and, on Unix, files with multiple
+hard links. Each file is independent. A failure leaves earlier fixes in place.
+
+After fixing, Shitlint prints any remaining findings to standard error. Exit
+code 0 means the corrected text passes, 1 means findings remain and 2 means
+an argument, input or output error occurred.
+
 ## Connect an editor
 
 Set your editor's language server command to `shitlint` and its arguments to
 `["lsp"]`. Select stdio as the transport. `shitlint lsp` checks the document
-when you open it and after each edit, even before you save.
+when you open it and after each edit, even before you save. Use your editor’s
+Quick Fix command on a warning to apply its edits to the open document.
 
 ## Connect an MCP client
 
@@ -64,10 +88,15 @@ directory.
 | ----------- | ------------------------ |
 | `lint_text` | `{"text":"hello  \n"}`   |
 | `lint_file` | `{"path":"src/main.rs"}` |
+| `fix_text`  | `{"text":"hello"}`       |
 
-Both tools return a `diagnostics` array. Each finding includes the rule,
+All three tools return a `diagnostics` array. Each finding includes the rule,
 message, line and column, plus byte offsets `start` and `end`. The line and
 column match the CLI. Byte offsets start at zero. The range includes `start` and
 excludes `end`.
+
+`fix_text` returns the corrected `text` and any diagnostics that remain. For
+the example above it returns `{"text":"hello\n","diagnostics":[]}`. The MCP
+server never writes files.
 
 [Contributing to Shitlint](CONTRIBUTING.md)

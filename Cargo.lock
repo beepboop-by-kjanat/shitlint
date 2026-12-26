@@ -936,6 +936,7 @@ dependencies = [
  "clap",
  "ignore",
  "shitlint-engine",
+ "tempfile",
 ]
 
 [[package]]

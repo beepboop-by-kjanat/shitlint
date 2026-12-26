@@ -7,6 +7,7 @@ fn main() -> ExitCode {
     let engine = shitlint_rules::engine();
     let result = match command {
         Command::Check { paths } => return shitlint_cli::check(&engine, paths).into(),
+        Command::Fix { paths } => return shitlint_cli::fix(&engine, paths).into(),
         Command::Lsp => shitlint_lsp::serve(engine),
         Command::Mcp => shitlint_mcp::serve(engine),
     };

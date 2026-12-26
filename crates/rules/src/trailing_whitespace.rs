@@ -7,9 +7,10 @@ pub fn rule() -> Rule {
             if trimmed.len() < line.body().len() {
                 let body = line.body_range();
                 reporter
-                    .report(
+                    .report_replacement(
                         body.start + trimmed.len()..body.end,
                         "Remove trailing spaces and tabs.",
+                        "",
                     )
                     .expect("Trimming spaces and tabs preserves character boundaries");
             }

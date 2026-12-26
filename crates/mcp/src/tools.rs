@@ -1,6 +1,7 @@
 use crate::files::read_file;
 use crate::schema::FileInput;
 use crate::schema::Finding;
+use crate::schema::FixedText;
 use crate::schema::Report;
 use crate::schema::TextInput;
 use cap_std::fs::Dir;
@@ -42,6 +43,22 @@ impl Linter {
     )]
     fn lint_text(&self, Parameters(input): Parameters<TextInput>) -> Json<Report> {
         self.report(Source::Anonymous, &input.text)
+    }
+
+    #[tool(description = "Return corrected text and remaining diagnostics without writing files.")]
+    fn fix_text(
+        &self,
+        Parameters(input): Parameters<TextInput>,
+    ) -> Result<Json<FixedText>, String> {
+        let text = self
+            .engine
+            .fix(&Document::new(Source::Anonymous, &input.text))
+            .map_err(|error| error.to_string())?;
+        let Json(report) = self.report(Source::Anonymous, &text);
+        Ok(Json(FixedText {
+            text,
+            diagnostics: report.diagnostics,
+        }))
     }
 
     #[tool(
