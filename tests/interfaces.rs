@@ -253,3 +253,112 @@ fn malformed_ignore_reports_errors_and_preserves_file_diagnostics() {
         );
     }
 }
+
+#[test]
+fn cli_prints_command_help_and_version_on_stdout() {
+    for flag in ["-h", "--help"] {
+        for (command, expected) in [
+            (
+                None,
+                vec!["shitlint <COMMAND>", "check", "lsp", "mcp", "--version"],
+            ),
+            (
+                Some("check"),
+                vec![
+                    "shitlint check <PATH>...",
+                    "standard input",
+                    "shitlint check -- -notes.txt",
+                    "Exit codes:",
+                ],
+            ),
+            (
+                Some("lsp"),
+                vec!["shitlint lsp", "standard input and output", "editor"],
+            ),
+            (
+                Some("mcp"),
+                vec![
+                    "shitlint mcp",
+                    "working directory",
+                    "lint_text",
+                    "lint_file",
+                ],
+            ),
+        ] {
+            let output = Command::new(BIN).args(command).arg(flag).output().unwrap();
+            assert!(output.status.success());
+            assert!(output.stderr.is_empty());
+            let help = String::from_utf8(output.stdout).unwrap();
+            for phrase in expected {
+                assert!(help.contains(phrase), "{help}");
+            }
+        }
+    }
+    let version = Command::new(BIN).arg("--version").output().unwrap();
+    assert!(version.status.success());
+    assert!(version.stderr.is_empty());
+    assert_eq!(
+        String::from_utf8(version.stdout).unwrap(),
+        format!("shitlint {}\n", env!("CARGO_PKG_VERSION"))
+    );
+}
+
+#[test]
+fn cli_reports_specific_argument_errors_before_reading_inputs() {
+    for (args, problem, correction) in [
+        (vec!["chek"], "unrecognized subcommand 'chek'", "'check'"),
+        (
+            vec!["check"],
+            "required arguments",
+            "shitlint check <PATH>...",
+        ),
+        (
+            vec!["check", "--oops"],
+            "unexpected argument '--oops'",
+            "-- --oops",
+        ),
+        (
+            vec!["lsp", "extra"],
+            "unexpected argument 'extra'",
+            "shitlint lsp",
+        ),
+        (
+            vec!["mcp", "extra"],
+            "unexpected argument 'extra'",
+            "shitlint mcp",
+        ),
+        (
+            vec!["check", "unread", "-", "-"],
+            "Use '-' only once",
+            "'./-'",
+        ),
+    ] {
+        let output = Command::new(BIN).args(args).output().unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            error.contains(problem) && error.contains(correction),
+            "{error}"
+        );
+        assert!(!error.contains("unread"), "{error}");
+    }
+}
+
+#[test]
+fn cli_checks_dash_prefixed_paths_after_the_option_terminator() {
+    let dir = tempdir_in(".").unwrap();
+    fs::write(dir.path().join("--help"), "x").unwrap();
+    fs::write(dir.path().join("-notes.txt"), "x").unwrap();
+    let output = Command::new(BIN)
+        .current_dir(dir.path())
+        .args(["check", "--", "--help", "-notes.txt"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stderr.is_empty());
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "--help:1:2: missing-final-newline: Add a final newline.\n-notes.txt:1:2: missing-final-newline: Add a final newline.\n"
+    );
+}

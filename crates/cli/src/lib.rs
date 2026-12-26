@@ -1,3 +1,6 @@
+mod command;
+pub use command::Command;
+
 use shitlint_engine::Document;
 use shitlint_engine::Engine;
 use shitlint_engine::Source;

@@ -13,6 +13,8 @@ Run this from the repository root.
 cargo install --locked --path .
 ```
 
+Run `shitlint --help` to list commands and `shitlint check --help` for examples.
+
 ## Check files
 
 ```sh
@@ -26,6 +28,9 @@ The second command prints
 -:1:6: trailing-whitespace: Remove trailing spaces and tabs.
 -:2:6: missing-final-newline: Add a final newline.
 ```
+
+Use `-` once to read standard input. Put `--` before a filename that starts
+with a dash, as in `shitlint check -- -draft.txt`.
 
 Line and column numbers start at 1. Columns count Unicode scalar values.
 Directory scans respect `.gitignore` and `.ignore` and skip hidden files,
