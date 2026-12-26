@@ -1,0 +1,4 @@
+#:schema https://www.schemastore.org/cargo-config.json
+
+[alias]
+shitlint = "run --release --bin shitlint --"

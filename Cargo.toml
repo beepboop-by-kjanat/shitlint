@@ -1,0 +1,37 @@
+[package]
+name              = "shitlint"
+version.workspace = true
+edition.workspace = true
+
+[[test]]
+harness = false
+name    = "custom_rule"
+
+[dependencies]
+shitlint-cli.workspace   = true
+shitlint-lsp.workspace   = true
+shitlint-mcp.workspace   = true
+shitlint-rules.workspace = true
+
+[dev-dependencies]
+serde_json                = "1"
+shitlint-engine.workspace = true
+tempfile                  = "3"
+
+[workspace]
+resolver        = "3"
+members         = ["crates/*"]
+default-members = [".", "crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+shitlint-cli    = { path = "crates/cli" }
+shitlint-engine = { path = "crates/engine" }
+shitlint-files  = { path = "crates/files" }
+shitlint-lsp    = { path = "crates/lsp" }
+shitlint-mcp    = { path = "crates/mcp" }
+shitlint-rules  = { path = "crates/rules" }
+tokio           = { version = "1", features = ["io-std", "macros", "rt"] }

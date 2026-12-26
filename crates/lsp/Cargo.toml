@@ -1,0 +1,9 @@
+[package]
+name              = "shitlint-lsp"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+shitlint-engine.workspace = true
+tokio.workspace           = true
+tower-lsp-server          = "0.23"

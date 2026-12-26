@@ -1,0 +1,7 @@
+[package]
+name              = "shitlint-rules"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+shitlint-engine.workspace = true

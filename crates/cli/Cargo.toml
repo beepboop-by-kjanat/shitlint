@@ -1,0 +1,8 @@
+[package]
+name              = "shitlint-cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+shitlint-engine.workspace = true
+shitlint-files.workspace  = true

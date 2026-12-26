@@ -1,0 +1,11 @@
+#:schema https://raw.githubusercontent.com/kjanat/kjanat/refs/heads/master/schemas/dprint.schema.json
+# format through npx @kjanat/fmt -- [files...]
+
+extends = "https://raw.githubusercontent.com/kjanat/kjanat/refs/heads/master/configs/dprint.remote.json"
+
+[toml]
+configFile = "https://raw.githubusercontent.com/kjanat/kjanat/refs/heads/master/configs/tombi.toml"
+
+[[exec.commands]]
+command = { executable = "rustfmt", args = ["+nightly", "--emit", "stdout"] }
+exts    = ["rs"]
