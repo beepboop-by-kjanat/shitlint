@@ -2,3 +2,4 @@
 name              = "shitlint-engine"
 version.workspace = true
 edition.workspace = true
+description       = "Run lint rules on indexed text and map byte ranges to Unicode and UTF-16 positions."

@@ -2,6 +2,7 @@
 name              = "shitlint-lsp"
 version.workspace = true
 edition.workspace = true
+description       = "Publish Shitlint diagnostics for open editor buffers over the Language Server Protocol."
 
 [dependencies]
 shitlint-engine.workspace = true

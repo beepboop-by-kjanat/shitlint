@@ -88,14 +88,24 @@ through the CLI, LSP and MCP.
 [The executable](src/main.rs) builds one engine and passes it to the selected
 interface. A new interface can accept the same engine.
 
-| Crate                            | Responsibility                                                         |
-| -------------------------------- | ---------------------------------------------------------------------- |
-| [shitlint-engine](crates/engine) | Index text, run rules and order diagnostics by source location.        |
-| [shitlint-rules](crates/rules)   | Define the built-in checks and register their IDs.                     |
-| [shitlint-files](crates/files)   | Read UTF-8 input and walk directories.                                 |
-| [shitlint-cli](crates/cli)       | Check paths and stdin, print findings and set the exit code.           |
-| [shitlint-lsp](crates/lsp)       | Publish diagnostics for open editor buffers.                           |
-| [shitlint-mcp](crates/mcp)       | Serve the two tools and restrict file access to the working directory. |
+| Crate                                      | What it does                                                                           |
+| ------------------------------------------ | -------------------------------------------------------------------------------------- |
+| [shitlint-cli](crates/cli/README.md)       | Parses commands, prints findings and sets the exit code.                               |
+| [shitlint-files](crates/files/README.md)   | Finds files for the CLI and reads UTF-8 input for the CLI and MCP.                     |
+| [shitlint-engine](crates/engine/README.md) | Indexes text, runs rules and sorts diagnostics by source location.                     |
+| [shitlint-rules](crates/rules/README.md)   | Defines and registers the built-in checks.                                             |
+| [shitlint-lsp](crates/lsp/README.md)       | Publishes diagnostics for open editor buffers.                                         |
+| [shitlint-mcp](crates/mcp/README.md)       | Serves `lint_text` and `lint_file` and restricts file access to the project directory. |
+
+### How text reaches the engine
+
+- For `shitlint check src`, the CLI calls `visit_files` to walk `src`, apply
+  ignore patterns and read each file. For `shitlint check -`, it calls
+  `read_text` on standard input.
+- For `lint_file`, the MCP server opens the requested file inside its working
+  directory and passes the open file to `read_text`.
+- For `lint_text` and editor diagnostics, the client already supplies the text.
+  Both servers pass it directly to the engine.
 
 Run `cargo test --locked --workspace` to check all crates and exercise the
 three commands through the executable.

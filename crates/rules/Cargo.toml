@@ -2,6 +2,7 @@
 name              = "shitlint-rules"
 version.workspace = true
 edition.workspace = true
+description       = "Check text for trailing whitespace, mixed line endings and missing final newlines."
 
 [dependencies]
 shitlint-engine.workspace = true
