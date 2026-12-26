@@ -5,10 +5,12 @@ edition.workspace = true
 description       = "Expose Shitlint tools for text and project files over the Model Context Protocol."
 
 [dependencies]
-cap-std                   = "4"
-rmcp                      = { version = "3", default-features = false, features = ["macros", "server", "transport-io"] }
-schemars                  = "1"
-serde                     = { version = "1", features = ["derive"] }
+cap-std.workspace         = true
+rmcp                      = { workspace = true, features = ["macros", "server", "transport-io"] }
+schemars.workspace        = true
+serde                     = { workspace = true, features = ["derive"] }
 shitlint-engine.workspace = true
-shitlint-files.workspace  = true
-tokio.workspace           = true
+tokio                     = { workspace = true, features = ["macros", "rt"] }
+
+[dev-dependencies]
+tempfile.workspace = true

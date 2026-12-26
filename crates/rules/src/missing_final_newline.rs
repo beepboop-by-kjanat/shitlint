@@ -10,3 +10,23 @@ pub fn rule() -> Rule {
         }
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::rule;
+    use crate::lint;
+
+    #[test]
+    fn accepts_valid_text() {
+        for text in ["", "\n", "a\r", "a\r\n"] {
+            assert!(lint(rule(), text).is_empty());
+        }
+    }
+
+    #[test]
+    fn reports_exact_byte_ranges() {
+        let findings = lint(rule(), "😀\né");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].bytes(), 7..7);
+    }
+}

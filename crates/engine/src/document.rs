@@ -1,4 +1,7 @@
-use crate::Position;
+use std::io::BufRead;
+use std::io::BufReader;
+use std::io::Read;
+use std::io::{self};
 use std::ops::Range;
 use std::path::Path;
 
@@ -16,10 +19,63 @@ pub enum LineEnding {
     Cr,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Position {
+    byte: usize,
+    line: usize,
+    column: usize,
+}
+
+impl Position {
+    pub fn byte(self) -> usize {
+        self.byte
+    }
+
+    pub fn line(self) -> usize {
+        self.line
+    }
+
+    pub fn column(self) -> usize {
+        self.column
+    }
+}
+
 pub struct Line<'a> {
-    pub offset: usize,
-    pub body: &'a str,
-    pub ending: Option<LineEnding>,
+    offset: usize,
+    end: usize,
+    body: &'a str,
+    ending: Option<LineEnding>,
+}
+
+impl<'a> Line<'a> {
+    pub fn body(&self) -> &'a str {
+        self.body
+    }
+
+    pub fn ending(&self) -> Option<LineEnding> {
+        self.ending
+    }
+
+    pub fn body_range(&self) -> Range<usize> {
+        self.offset..self.offset + self.body.len()
+    }
+
+    pub fn ending_range(&self) -> Range<usize> {
+        self.body_range().end..self.end
+    }
+}
+
+pub fn read_text(source: impl Read) -> io::Result<String> {
+    let mut bytes = Vec::new();
+    BufReader::new(source).read_until(0, &mut bytes)?;
+    if bytes.last() == Some(&0) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Input contains a NUL byte.",
+        ));
+    }
+    String::from_utf8(bytes)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.utf8_error()))
 }
 
 pub struct Document<'a> {
@@ -70,6 +126,7 @@ impl<'a> Document<'a> {
         };
         Some(Line {
             offset,
+            end,
             body,
             ending,
         })
@@ -89,7 +146,6 @@ impl<'a> Document<'a> {
             byte,
             line,
             column: prefix.chars().count(),
-            utf16_column: prefix.encode_utf16().count(),
         })
     }
 
@@ -102,6 +158,17 @@ impl<'a> Document<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decodes_utf8_and_rejects_binary_input() {
+        assert_eq!(read_text("é".as_bytes()).unwrap(), "é");
+        for input in [b"x\0".as_slice(), &[255]] {
+            assert_eq!(
+                read_text(input).unwrap_err().kind(),
+                io::ErrorKind::InvalidData
+            );
+        }
+    }
 
     #[test]
     fn checks_unicode_boundaries_crlf_and_eof() {
@@ -123,7 +190,6 @@ mod tests {
                 byte: 11,
                 line: 3,
                 column: 0,
-                utf16_column: 0
             })
         );
         assert_eq!(

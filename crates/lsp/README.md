@@ -1,13 +1,11 @@
 # shitlint-lsp
 
-Configure your editor to launch `shitlint lsp`. The [executable](../../src/main.rs)
-calls [`serve(engine)`](src/lib.rs) to exchange Language Server Protocol messages
-over standard input and output.
+Run `shitlint lsp` from your editor or call `shitlint_lsp::serve(engine)`
+to use your own rules. Both use the Language Server Protocol over stdio.
 
-The editor sends the URI, version and full text when you open or change a
-document. The server checks unsaved edits and publishes warnings for that
-version. For example, in `"😀 \r\n"` the trailing space spans UTF-16 columns
-2 to 3 on line 0. Removing the space clears the warning on the next change.
+Your editor sends the URI, version and full text when you open or change a
+document. Shitlint publishes warnings for that version and clears them when
+you close the document.
 
-The [protocol test](../../tests/interfaces.rs) checks ranges, edits and the
-empty diagnostic list the server sends when you close the document.
+LSP positions count lines and UTF-16 code units from zero. In `"😀 \r\n"`,
+the trailing space spans columns 2 to 3 on line 0.

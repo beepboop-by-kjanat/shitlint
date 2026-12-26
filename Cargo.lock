@@ -934,20 +934,13 @@ name = "shitlint-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "ignore",
  "shitlint-engine",
- "shitlint-files",
 ]
 
 [[package]]
 name = "shitlint-engine"
 version = "0.1.0"
-
-[[package]]
-name = "shitlint-files"
-version = "0.1.0"
-dependencies = [
- "ignore",
-]
 
 [[package]]
 name = "shitlint-lsp"
@@ -967,7 +960,7 @@ dependencies = [
  "schemars",
  "serde",
  "shitlint-engine",
- "shitlint-files",
+ "tempfile",
  "tokio",
 ]
 

@@ -1,8 +1,0 @@
-[package]
-name              = "shitlint-files"
-version.workspace = true
-edition.workspace = true
-description       = "Find files using ignore patterns and read UTF-8 input for Shitlint."
-
-[dependencies]
-ignore = "0.4"

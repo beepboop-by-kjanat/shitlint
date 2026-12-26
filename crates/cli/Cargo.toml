@@ -2,9 +2,9 @@
 name              = "shitlint-cli"
 version.workspace = true
 edition.workspace = true
-description       = "Parse Shitlint commands, check paths and standard input, and print diagnostics."
+description       = "Parse Shitlint commands, discover files, check standard input, and print diagnostics."
 
 [dependencies]
-clap                      = { version = "4", features = ["derive"] }
+clap                      = { workspace = true, features = ["derive"] }
+ignore.workspace          = true
 shitlint-engine.workspace = true
-shitlint-files.workspace  = true

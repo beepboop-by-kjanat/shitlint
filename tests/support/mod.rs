@@ -13,14 +13,13 @@ use std::process::Stdio;
 
 pub struct Session {
     child: Child,
-    reader: BufReader<ChildStdout>,
+    pub reader: BufReader<ChildStdout>,
     lsp: bool,
 }
 
 impl Session {
     pub fn start(command: &mut Command, mode: &str, cwd: &Path) -> Self {
         let mut child = command
-            .arg(mode)
             .current_dir(cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -34,7 +33,23 @@ impl Session {
         }
     }
 
-    pub fn send(&mut self, message: Value) {
+    pub fn initialize(&mut self) -> Value {
+        let params = if self.lsp {
+            json!({"capabilities":{}})
+        } else {
+            json!({"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}})
+        };
+        let init = self.request(1, "initialize", params);
+        let method = if self.lsp {
+            "initialized"
+        } else {
+            "notifications/initialized"
+        };
+        self.notify(method, json!({}));
+        init
+    }
+
+    fn send(&mut self, message: Value) {
         let input = self.child.stdin.as_mut().unwrap();
         let body = message.to_string();
         if self.lsp {

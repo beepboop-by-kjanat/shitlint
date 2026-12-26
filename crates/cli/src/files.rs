@@ -1,25 +1,28 @@
 use ignore::WalkBuilder;
+use shitlint_engine::read_text;
+use std::ffi::OsString;
 use std::fs::File;
-use std::io::BufRead;
-use std::io::BufReader;
-use std::io::Read;
-use std::io::{self};
+use std::io;
 use std::path::Path;
 
-pub fn read_text(source: impl Read) -> io::Result<String> {
-    let mut bytes = Vec::new();
-    BufReader::new(source).read_until(0, &mut bytes)?;
-    if bytes.last() == Some(&0) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "Input contains a NUL byte.",
-        ));
+pub(crate) fn visit_inputs(
+    paths: Vec<OsString>,
+    mut visit: impl FnMut(Result<(&Path, String), String>),
+) {
+    for path in paths {
+        if path == "-" {
+            visit(
+                read_text(io::stdin().lock())
+                    .map(|text| (Path::new("-"), text))
+                    .map_err(|error| format!("-: {error}")),
+            );
+        } else {
+            visit_files(Path::new(&path), &mut visit);
+        }
     }
-    String::from_utf8(bytes)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.utf8_error()))
 }
 
-pub fn visit_files(root: &Path, mut visit: impl FnMut(Result<(&Path, String), String>)) {
+fn visit_files(root: &Path, mut visit: impl FnMut(Result<(&Path, String), String>)) {
     for result in WalkBuilder::new(root)
         .require_git(false)
         .sort_by_file_path(Path::cmp)

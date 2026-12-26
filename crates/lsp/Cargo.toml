@@ -5,6 +5,6 @@ edition.workspace = true
 description       = "Publish Shitlint diagnostics for open editor buffers over the Language Server Protocol."
 
 [dependencies]
-shitlint-engine.workspace = true
-tokio.workspace           = true
-tower-lsp-server          = "0.23"
+shitlint-engine.workspace  = true
+tokio                      = { workspace = true, features = ["io-std", "macros", "rt"] }
+tower-lsp-server.workspace = true

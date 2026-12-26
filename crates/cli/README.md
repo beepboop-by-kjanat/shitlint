@@ -1,16 +1,16 @@
 # shitlint-cli
 
-The [executable](../../src/main.rs) calls [`Command::from_args`](src/command.rs)
-to parse arguments and show help. For `shitlint check`, it passes the engine and
-paths to [`check`](src/lib.rs).
+Use `Command::from_args()` to parse `shitlint` arguments. For `Command::Check`,
+pass your engine and the paths to `shitlint_cli::check`. It prints findings
+to stdout, writes input errors to stderr and returns a `Status`.
 
-```sh
-printf 'hello' | shitlint check -
-```
+| Status     | Exit code | Meaning                                |
+| ---------- | --------- | -------------------------------------- |
+| `Clean`    | 0         | All inputs passed.                     |
+| `Findings` | 1         | At least one rule reported a problem.  |
+| `Error`    | 2         | Shitlint could not complete the check. |
 
-The CLI prints `-:1:6: missing-final-newline: Add a final newline.` and exits
-with code 1. The dash identifies standard input. Lines and columns start at 1,
-and columns count Unicode scalar values.
-
-If a [file read](../files/src/lib.rs) fails, `check` prints the error on standard
-error, checks the other paths and returns exit code 2.
+Directory scans respect `.gitignore` and `.ignore`. If `assets/logo.png`
+contains a NUL byte, `shitlint check assets` skips it. When you name the file
+explicitly, `shitlint check assets/logo.png` reports the NUL byte and exits
+with code 2.

@@ -7,9 +7,10 @@ use shitlint_engine::Rule;
 use shitlint_engine::Source;
 use std::env;
 use std::fs;
+use std::io::BufRead;
+use std::io::Write;
 use std::path::Path;
 use std::process::Command;
-use std::process::ExitCode;
 use std::time::Duration;
 use support::Session;
 
@@ -36,61 +37,69 @@ fn custom_engine() -> Engine {
     Engine::new(rules).unwrap()
 }
 
-const CHILD: &str = "--custom-rule-child";
+const CHILD: &str = "SHITLINT_TEST_INTERFACE";
 
-fn main() -> ExitCode {
-    let args: Vec<_> = env::args().skip(1).collect();
-    if let [flag, mode] = args.as_slice()
-        && flag == CHILD
-    {
+fn child(mode: &str) -> Command {
+    let mut command = Command::new(env::current_exe().unwrap());
+    command
+        .args(["--exact", "custom_rule", "--nocapture"])
+        .env(CHILD, mode);
+    command
+}
+
+fn start(mode: &str, dir: &Path) -> Session {
+    let mut server = Session::start(&mut child(mode), mode, dir);
+    let mut banner = Vec::new();
+    server.reader.read_until(0, &mut banner).unwrap();
+    assert_eq!(banner.last(), Some(&0));
+    server
+}
+
+#[test]
+fn custom_rule() {
+    if let Ok(mode) = env::var(CHILD) {
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(10));
+            eprintln!("Custom rule test timed out.");
+            std::process::exit(1);
+        });
         let engine = custom_engine();
+        print!("\0");
+        std::io::stdout().flush().unwrap();
         match mode.as_str() {
-            "check" => return shitlint_cli::check(&engine, vec!["sample".into()]),
+            "check" => {
+                assert_eq!(
+                    shitlint_cli::check(&engine, vec!["sample".into()]),
+                    shitlint_cli::Status::Findings
+                );
+                print!("\0");
+            }
             "lsp" => shitlint_lsp::serve(engine).unwrap(),
             "mcp" => shitlint_mcp::serve(engine).unwrap(),
             _ => panic!("Unknown adapter {mode}"),
         }
-        return ExitCode::SUCCESS;
+        return;
     }
-    if args.iter().any(|arg| arg == "--list") {
-        println!("custom_rule: test");
-        return ExitCode::SUCCESS;
-    }
-    if let Some(filter) = args.first()
-        && !filter.starts_with('-')
-        && !"custom_rule".contains(filter)
-    {
-        return ExitCode::SUCCESS;
-    }
-    std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_secs(10));
-        eprintln!("Custom rule test timed out.");
-        std::process::exit(1);
-    });
+
     let root = tempfile::tempdir_in(".").unwrap();
     let dir = root.path();
     fs::write(dir.join("sample"), TEXT).unwrap();
-    let bin = env::current_exe().unwrap();
-    let output = Command::new(&bin)
-        .current_dir(dir)
-        .args([CHILD, "check"])
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(1));
+    let output = child("check").current_dir(dir).output().unwrap();
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let (_, body) = stdout.split_once('\0').unwrap();
+    let (diagnostics, _) = body.rsplit_once('\0').unwrap();
     assert_eq!(
-        String::from_utf8(output.stdout).unwrap(),
+        diagnostics,
         "sample:2:2: unfinished: Resolve FIXME in path sample.\n"
     );
-    verify_lsp(&bin, dir);
-    verify_mcp(&bin, dir);
-    println!("test custom_rule ... ok");
-    ExitCode::SUCCESS
+    verify_lsp(dir);
+    verify_mcp(dir);
 }
 
-fn verify_lsp(bin: &Path, dir: &Path) {
-    let mut server = Session::start(Command::new(bin).arg(CHILD), "lsp", dir);
-    server.request(1, "initialize", json!({"capabilities":{}}));
-    server.notify("initialized", json!({}));
+fn verify_lsp(dir: &Path) {
+    let mut server = start("lsp", dir);
+    server.initialize();
     server.notify("textDocument/didOpen",json!({"textDocument":{"uri":"untitled:sample","languageId":"plaintext","version":1,"text":TEXT}}));
     let publication = server.read();
     let diagnostic = &publication["params"]["diagnostics"][0];
@@ -108,10 +117,9 @@ fn verify_lsp(bin: &Path, dir: &Path) {
     server.finish();
 }
 
-fn verify_mcp(bin: &Path, dir: &Path) {
-    let mut server = Session::start(Command::new(bin).arg(CHILD), "mcp", dir);
-    server.request(1,"initialize",json!({"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}));
-    server.notify("notifications/initialized", json!({}));
+fn verify_mcp(dir: &Path) {
+    let mut server = start("mcp", dir);
+    server.initialize();
     for (name, arguments, identity) in [
         ("lint_text", json!({"text":TEXT}), "anonymous"),
         ("lint_file", json!({"path":"sample"}), "path sample"),
